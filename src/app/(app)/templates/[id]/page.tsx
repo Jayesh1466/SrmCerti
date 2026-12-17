@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { GenerationPanel } from "@/components/templates/generation-panel";
 import { DetailSettings } from "@/components/templates/detail-settings";
-import { getDetailFields, getTemplateUsedFields } from "@/lib/details";
+import { detailsForColumns, getDetailFields, getTemplateUsedFields } from "@/lib/details";
 import { DeleteTemplateButton } from "@/components/templates/delete-template-button";
 
 export default async function TemplateDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +24,9 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
     select: { rows: true },
   });
   const columns = dataset ? Object.keys(JSON.parse(dataset.rows)[0] ?? {}) : [];
+  const savedDetails = getDetailFields(template);
+  // The saved template still prints something the column list can't show as ticked.
+  const needsColumnChoice = detailsForColumns(savedDetails, columns).length < savedDetails.length;
   const qrConfigForSettings = {
     enabled: false,
     position: { x: 0.85, y: 0.85, width: 0.1, height: 0.1 },
@@ -56,13 +59,13 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
         </Card>
       </div>
 
-      <GenerationPanel templateId={template.id} usedFields={usedFields}>
+      <GenerationPanel templateId={template.id} usedFields={usedFields} needsColumnChoice={needsColumnChoice}>
         <DetailSettings
           templateId={template.id}
           backgroundUrl={template.backgroundPath}
           naturalWidth={template.width}
           naturalHeight={template.height}
-          initialDetailFields={getDetailFields(template)}
+          initialDetailFields={savedDetails}
           initialQrConfig={qrConfigForSettings}
           columns={columns}
         />

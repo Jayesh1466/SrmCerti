@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CanvasEditor, EditableItem } from "@/components/wizard/canvas-editor";
 import { DetailFieldsEditor, detailCanvasItems } from "@/components/templates/detail-fields-editor";
 import { columnKey, columnLabel } from "@/lib/columns";
+import { detailsForColumns } from "@/lib/details";
 import { substitutePlaceholders } from "@/lib/placeholders";
 import { uploadFile } from "@/lib/upload-client";
 import type {
@@ -176,6 +177,7 @@ export default function NewTemplatePage() {
       const data = await res.json().catch(() => null);
       if (!res.ok || !data) throw new Error(data?.error || `HTTP ${res.status}`);
       setSheet(data);
+      setDetailFields((prev) => detailsForColumns(prev, data.headers));
     } catch (err) {
       setError(`Could not read the sheet: ${(err as Error).message}`);
     } finally {

@@ -36,6 +36,15 @@ export function getDetailFields(template: TemplateDetailColumns): DetailField[] 
   return fields;
 }
 
+const LEGACY_IDS = new Set(["studentName", "regNumber"]); // given by getDetailFields above
+
+// The details that can be shown as ticked for a sheet: ones the user chose from its columns, not the
+// name and registration number carried over from an older template.
+export function detailsForColumns(fields: DetailField[], columns: string[]): DetailField[] {
+  const keys = new Set(columns.map(columnKey));
+  return fields.filter((f) => !LEGACY_IDS.has(f.id) && keys.has(columnKey(f.column)));
+}
+
 // Sample-only names the wizard knows about; they never come from the sheet.
 const SYSTEM_KEYS = new Set(["certificate_id", "verification_url"]);
 

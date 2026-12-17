@@ -53,10 +53,14 @@ export function DetailFieldsEditor({
   onSelect?: (id: string) => void;
 }) {
   const usedKeys = new Set(fields.map((f) => columnKey(f.column)));
-  const available = columns.filter((c) => !usedKeys.has(columnKey(c)));
+  const unticked = columns.filter((c) => !usedKeys.has(columnKey(c)));
 
   function add(names: string[]) {
     onChange([...fields, ...names.map((c, i) => newDetail(c, fields.length + i))]);
+  }
+  function toggle(column: string, ticked: boolean) {
+    if (ticked) add([column]);
+    else onChange(fields.filter((f) => columnKey(f.column) !== columnKey(column)));
   }
   function update(id: string, patch: Partial<DetailField>) {
     onChange(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
@@ -64,30 +68,21 @@ export function DetailFieldsEditor({
 
   return (
     <div className="space-y-4">
-      {available.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-slate-600">Columns in your sheet (click to add)</p>
-          <div className="flex flex-wrap gap-2">
-            {available.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => add([c])}
-                className="rounded-full border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-100"
-              >
-                + {c}
-              </button>
-            ))}
-            {available.length > 1 && (
-              <button type="button" onClick={() => add(available)} className="px-2 py-1 text-xs text-blue-600 hover:underline">
-                Add all
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {fields.length === 0 && <p className="text-sm text-slate-500">No details on the certificate yet.</p>}
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-xs font-medium text-slate-600">Columns in your sheet (tick to print on the certificate)</legend>
+        {columns.length > 1 && (
+          <label className="flex items-center gap-2 border-b pb-2 text-sm text-slate-600">
+            <input type="checkbox" checked={unticked.length === 0} onChange={(e) => (e.target.checked ? add(unticked) : onChange([]))} />
+            Select all
+          </label>
+        )}
+        {columns.map((c) => (
+          <label key={c} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={usedKeys.has(columnKey(c))} onChange={(e) => toggle(c, e.target.checked)} />
+            {c}
+          </label>
+        ))}
+      </fieldset>
 
       {fields.map((f) => (
         <div
@@ -95,17 +90,7 @@ export function DetailFieldsEditor({
           onFocus={() => onSelect?.(f.id)}
           className={`space-y-2 rounded border p-3 ${activeId === f.id ? "border-blue-500" : ""}`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium">{columnLabel(f.column)}</p>
-            <button
-              type="button"
-              aria-label={`Remove ${columnLabel(f.column)}`}
-              className="text-xs text-red-600"
-              onClick={() => onChange(fields.filter((x) => x.id !== f.id))}
-            >
-              Remove
-            </button>
-          </div>
+          <p className="text-sm font-medium">{columnLabel(f.column)}</p>
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Text" className="basis-full">
               <Input className="h-9 w-full" value={f.format} onChange={(e) => update(f.id, { format: e.target.value })} />

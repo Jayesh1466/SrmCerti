@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CanvasEditor, EditableItem } from "@/components/wizard/canvas-editor";
 import { DetailFieldsEditor, detailCanvasItems } from "@/components/templates/detail-fields-editor";
+import { detailsForColumns } from "@/lib/details";
 import type { DetailField, Position, QrConfig } from "@/lib/types";
 
 const DEFAULT_QR_POSITION: Position = { x: 0.85, y: 0.85, width: 0.1, height: 0.1 };
@@ -28,7 +29,8 @@ export function DetailSettings({
   columns: string[]; // of the uploaded sheet
 }) {
   const router = useRouter();
-  const [detailFields, setDetailFields] = useState<DetailField[]>(initialDetailFields);
+  const [allDetails, setDetailFields] = useState<DetailField[]>(initialDetailFields);
+  const detailFields = useMemo(() => detailsForColumns(allDetails, columns), [allDetails, columns]);
   const [qrConfig, setQrConfig] = useState<QrConfig>(initialQrConfig);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -73,7 +75,7 @@ export function DetailSettings({
       <CardContent className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className="min-w-0 space-y-5">
           <p className="text-xs text-slate-500">
-            Choose which sheet columns are printed on the certificate, then drag them into place on the preview.
+            Tick the sheet columns to print on the certificate, drag them into place on the preview, then click Save.
           </p>
           <DetailFieldsEditor
             columns={columns}
@@ -103,7 +105,7 @@ export function DetailSettings({
           <p className="mb-2 text-sm font-medium text-slate-600">Live position preview</p>
           {canvasItems.length === 0 ? (
             <div className="flex h-48 items-center justify-center rounded border border-dashed border-slate-300 text-sm text-slate-400">
-              Add a detail to position it
+              Tick a column to position it
             </div>
           ) : (
             <CanvasEditor

@@ -43,10 +43,12 @@ interface MappingResult {
 export function GenerationPanel({
   templateId,
   usedFields,
+  needsColumnChoice,
   children,
 }: {
   templateId: string;
   usedFields: UsedField[];
+  needsColumnChoice: boolean; // the saved columns don't match step 2 until the user saves it
   children: React.ReactNode; // step 2, choosing the columns: comes after the upload
 }) {
   const router = useRouter();
@@ -211,7 +213,16 @@ export function GenerationPanel({
         </Card>
       )}
 
-      {uploadResult && (
+      {uploadResult && needsColumnChoice && (
+        <Card>
+          <CardHeader><CardTitle>3. Check Columns</CardTitle></CardHeader>
+          <CardContent>
+            <p className="text-sm text-slate-600">Tick the columns you want in step 2 and click Save to continue.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {uploadResult && !needsColumnChoice && (
         <Card>
           <CardHeader><CardTitle>3. Check Columns</CardTitle></CardHeader>
           <CardContent className="space-y-3">
@@ -254,7 +265,7 @@ export function GenerationPanel({
         </Card>
       )}
 
-      {uploadResult && mappingResult && (
+      {uploadResult && !needsColumnChoice && mappingResult && (
         <Card>
           <CardHeader><CardTitle>4. Preview a Certificate</CardTitle></CardHeader>
           <CardContent className="space-y-3">
@@ -275,7 +286,7 @@ export function GenerationPanel({
         </Card>
       )}
 
-      {uploadResult && mappingResult && (
+      {uploadResult && !needsColumnChoice && mappingResult && (
         <Card>
           <CardHeader><CardTitle>5. Generate Certificates</CardTitle></CardHeader>
           <CardContent className="space-y-3">
