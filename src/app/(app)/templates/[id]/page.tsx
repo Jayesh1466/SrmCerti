@@ -56,17 +56,17 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
         </Card>
       </div>
 
-      <DetailSettings
-        templateId={template.id}
-        backgroundUrl={template.backgroundPath}
-        naturalWidth={template.width}
-        naturalHeight={template.height}
-        initialDetailFields={getDetailFields(template)}
-        initialQrConfig={qrConfigForSettings}
-        sampleRow={sampleRow}
-      />
-
-      <GenerationPanel templateId={template.id} usedFields={usedFields} />
+      <GenerationPanel templateId={template.id} usedFields={usedFields}>
+        <DetailSettings
+          templateId={template.id}
+          backgroundUrl={template.backgroundPath}
+          naturalWidth={template.width}
+          naturalHeight={template.height}
+          initialDetailFields={getDetailFields(template)}
+          initialQrConfig={qrConfigForSettings}
+          sampleRow={sampleRow}
+        />
+      </GenerationPanel>
     </div>
   );
 }

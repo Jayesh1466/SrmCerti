@@ -55,7 +55,7 @@ Pages under `/dashboard`, `/templates`, `/assets`, `/certificates` and `/setting
 8. **Step 7 — Watermark/QR**: optionally enable a watermark image (with opacity) and/or a QR code, which will encode a link to `/verify/[certificateId]`.
 9. **Step 8 — Review**: check the summary and click **Save Template**.
 
-Details can be changed later under **Certificate Details & QR Code** on the template page.
+Details can be changed later under **Choose Columns & QR Code** on the template page, after uploading the sheet there.
 
 All overlay positions are stored as **normalized 0–1 fractions** of the template's width/height, so they scale correctly to the full-resolution PDF at generation time — the same react-konva canvas (`src/components/wizard/canvas-editor.tsx`) is reused across every step for live drag/resize fine-tuning.
 

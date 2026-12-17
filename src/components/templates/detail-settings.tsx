@@ -25,7 +25,7 @@ export function DetailSettings({
   naturalHeight: number;
   initialDetailFields: DetailField[];
   initialQrConfig: QrConfig;
-  sampleRow: Record<string, string>; // first row of the last uploaded sheet, {} if none
+  sampleRow: Record<string, string>; // first row of the uploaded sheet
 }) {
   const router = useRouter();
   const [detailFields, setDetailFields] = useState<DetailField[]>(initialDetailFields);
@@ -70,12 +70,11 @@ export function DetailSettings({
 
   return (
     <Card>
-      <CardHeader><CardTitle>Certificate Details &amp; QR Code</CardTitle></CardHeader>
+      <CardHeader><CardTitle>2. Choose Columns &amp; QR Code</CardTitle></CardHeader>
       <CardContent className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className="min-w-0 space-y-5">
           <p className="text-xs text-slate-500">
             Choose which sheet columns are printed on the certificate, then drag them into place on the preview.
-            {columns.length === 0 && " Upload your sheet below to list its columns here."}
           </p>
           <DetailFieldsEditor
             columns={columns}

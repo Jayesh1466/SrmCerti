@@ -322,7 +322,11 @@ export default function NewTemplatePage() {
                   <input id="sheet" type="file" accept=".xlsx,.xls,.csv" disabled={uploading} onChange={(e) => e.target.files?.[0] && handleSheet(e.target.files[0])} />
                   <p className="mt-1 text-xs text-slate-500">Only the column names are used here. You upload the full sheet when generating.</p>
                 </div>
-                <DetailFieldsEditor columns={sheet.headers} fields={detailFields} onChange={setDetailFields} activeId={activeId} onSelect={setActiveId} />
+                {sheet.headers.length > 0 ? (
+                  <DetailFieldsEditor columns={sheet.headers} fields={detailFields} onChange={setDetailFields} activeId={activeId} onSelect={setActiveId} />
+                ) : (
+                  <p className="text-sm text-slate-500">Upload your sheet to choose its columns. You can also skip this and choose them later on the template page.</p>
+                )}
               </div>
             )}
 

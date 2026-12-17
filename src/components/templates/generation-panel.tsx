@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { startTransition, useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,15 @@ interface MappingResult {
   errors: { rowIndex: number; reason: string }[];
 }
 
-export function GenerationPanel({ templateId, usedFields }: { templateId: string; usedFields: UsedField[] }) {
+export function GenerationPanel({
+  templateId,
+  usedFields,
+  children,
+}: {
+  templateId: string;
+  usedFields: UsedField[];
+  children: React.ReactNode; // step 2, choosing the columns: comes after the upload
+}) {
   const router = useRouter();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
@@ -106,10 +114,13 @@ export function GenerationPanel({ templateId, usedFields }: { templateId: string
       const res = await fetch(`/api/projects/${projectId}/upload`, { method: "POST", body: form });
       if (!res.ok) throw new Error((await res.json()).error || "Upload failed");
       const data: UploadResult = await res.json();
-      setUploadResult(data);
-      setChosenColumns({});
-      setShowPreview(false);
-      router.refresh(); // offers the new sheet's columns in the details editor
+      // One transition, so step 2 never shows the previous sheet's columns while refreshing.
+      startTransition(() => {
+        setUploadResult(data);
+        setChosenColumns({});
+        setShowPreview(false);
+        router.refresh();
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
     } finally {
@@ -191,13 +202,22 @@ export function GenerationPanel({ templateId, usedFields }: { templateId: string
         </CardContent>
       </Card>
 
+      {uploadResult ? children : (
+        <Card>
+          <CardHeader><CardTitle>2. Choose Columns &amp; QR Code</CardTitle></CardHeader>
+          <CardContent>
+            <p className="text-sm text-slate-500">Upload your sheet in step 1 first. Its columns will then be listed here to choose from.</p>
+          </CardContent>
+        </Card>
+      )}
+
       {uploadResult && (
         <Card>
-          <CardHeader><CardTitle>2. Check Columns</CardTitle></CardHeader>
+          <CardHeader><CardTitle>3. Check Columns</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {usedFields.length === 0 ? (
               <p className="text-sm text-slate-600">
-                No sheet columns are on this certificate yet. Add them under Certificate Details above and save.
+                No sheet columns are on this certificate yet. Choose them in step 2 and click Save.
               </p>
             ) : (
               <p className="text-sm text-slate-600">Each detail on the certificate is filled from this column of your sheet.</p>
@@ -236,7 +256,7 @@ export function GenerationPanel({ templateId, usedFields }: { templateId: string
 
       {uploadResult && mappingResult && (
         <Card>
-          <CardHeader><CardTitle>3. Preview a Certificate</CardTitle></CardHeader>
+          <CardHeader><CardTitle>4. Preview a Certificate</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-center gap-2">
               <label className="text-sm">Row:</label>
@@ -257,7 +277,7 @@ export function GenerationPanel({ templateId, usedFields }: { templateId: string
 
       {uploadResult && mappingResult && (
         <Card>
-          <CardHeader><CardTitle>4. Generate Certificates</CardTitle></CardHeader>
+          <CardHeader><CardTitle>5. Generate Certificates</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <Button onClick={handleGenerate} disabled={busy || job?.status === "running"}>
               {job?.status === "running" ? "Generating..." : "Generate All"}
