@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ColorPicker } from "@/components/ui/color-picker";
 import type { EditableItem } from "@/components/wizard/canvas-editor";
@@ -59,21 +57,14 @@ export function DetailFieldsEditor({
   activeId?: string | null;
   onSelect?: (id: string) => void;
 }) {
-  const [customName, setCustomName] = useState("");
   const usedKeys = new Set(fields.map((f) => columnKey(f.column)));
   const available = columns.filter((c) => !usedKeys.has(columnKey(c)));
-  const custom = customName.trim();
 
   function add(names: string[]) {
     onChange([...fields, ...names.map((c, i) => newDetail(c, fields.length + i))]);
   }
   function update(id: string, patch: Partial<DetailField>) {
     onChange(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
-  }
-  function addCustom() {
-    if (!custom || usedKeys.has(columnKey(custom))) return;
-    add([custom]);
-    setCustomName("");
   }
 
   return (
@@ -100,20 +91,6 @@ export function DetailFieldsEditor({
           </div>
         </div>
       )}
-
-      <div className="flex items-center gap-2">
-        <Input
-          aria-label="Column name"
-          className="h-9 flex-1"
-          value={customName}
-          onChange={(e) => setCustomName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addCustom()}
-          placeholder="Or type a column name"
-        />
-        <Button type="button" size="sm" variant="outline" onClick={addCustom} disabled={!custom || usedKeys.has(columnKey(custom))}>
-          Add
-        </Button>
-      </div>
 
       {fields.length === 0 && <p className="text-sm text-slate-500">No details on the certificate yet.</p>}
 
