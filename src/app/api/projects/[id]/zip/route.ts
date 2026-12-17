@@ -21,12 +21,23 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const passthrough = new PassThrough();
   archive.pipe(passthrough);
 
+  // Registration numbers can repeat, so number repeated names (RA1.pdf, RA1_2.pdf, ...).
+  // Compared in lower case because Windows and macOS treat names differing only by case as the same file.
+  const usedNames = new Set<string>();
+  function uniqueName(filename: string) {
+    const base = filename.replace(/\.pdf$/, "");
+    let name = filename;
+    for (let n = 2; usedNames.has(name.toLowerCase()); n++) name = `${base}_${n}.pdf`;
+    usedNames.add(name.toLowerCase());
+    return name;
+  }
+
   (async () => {
     for (const cert of certificates) {
       if (!cert.filePath) continue;
       try {
         const buf = await readStoredFile(cert.filePath);
-        archive.append(buf, { name: certificateFilename(cert) });
+        archive.append(buf, { name: uniqueName(certificateFilename(cert)) });
       } catch {
         // skip unreadable file
       }

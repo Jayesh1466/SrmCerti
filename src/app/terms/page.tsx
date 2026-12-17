@@ -53,8 +53,8 @@ const SECTIONS: { heading: string; body: React.ReactNode }[] = [
     body: (
       <p>
         Each generated certificate can carry a QR code linking to a public verification page. That page shows
-        whether the certificate is valid, along with the student&apos;s name, registration number, event name and
-        date. Anyone holding the certificate or its link can see this information.
+        whether the certificate is valid, along with the
+        details printed on it, such as name, registration number, event name and date. Anyone holding the certificate or its link can see this information.
       </p>
     ),
   },

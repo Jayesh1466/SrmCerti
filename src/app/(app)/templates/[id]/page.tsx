@@ -2,7 +2,8 @@ import { prisma } from "@/lib/db";
 import { notFound } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { GenerationPanel } from "@/components/templates/generation-panel";
-import { NameFieldSettings } from "@/components/templates/name-field-settings";
+import { DetailSettings } from "@/components/templates/detail-settings";
+import { getDetailFields, getTemplateUsedFields } from "@/lib/details";
 import { DeleteTemplateButton } from "@/components/templates/delete-template-button";
 
 export default async function TemplateDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -16,20 +17,13 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
   const textBlocks = JSON.parse(template.textBlocks);
   const watermark = JSON.parse(template.watermark);
   const qrConfig = JSON.parse(template.qrConfig);
-  const studentNameField = {
-    position: { x: 0.3, y: 0.45, width: 0.4, height: 0.08 },
-    fontSize: 28,
-    color: "#111111",
-    caseTransform: "none",
-    ...JSON.parse(template.studentNameField),
-  };
-  const regNumberField = {
-    position: { x: 0.4, y: 0.58, width: 0.2, height: 0.05 },
-    fontSize: 12,
-    color: "#333333",
-    format: "({{registration_number}})",
-    ...JSON.parse(template.regNumberField),
-  };
+  const usedFields = getTemplateUsedFields(template);
+  const dataset = await prisma.studentDataset.findFirst({
+    where: { project: { templateId: id } },
+    orderBy: { createdAt: "desc" },
+    select: { rows: true },
+  });
+  const sampleRow = dataset ? (JSON.parse(dataset.rows)[0] ?? {}) : {};
   const qrConfigForSettings = {
     enabled: false,
     position: { x: 0.85, y: 0.85, width: 0.1, height: 0.1 },
@@ -62,17 +56,17 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
         </Card>
       </div>
 
-      <NameFieldSettings
+      <DetailSettings
         templateId={template.id}
         backgroundUrl={template.backgroundPath}
         naturalWidth={template.width}
         naturalHeight={template.height}
-        initialStudentNameField={studentNameField}
-        initialRegNumberField={regNumberField}
+        initialDetailFields={getDetailFields(template)}
         initialQrConfig={qrConfigForSettings}
+        sampleRow={sampleRow}
       />
 
-      <GenerationPanel templateId={template.id} />
+      <GenerationPanel templateId={template.id} usedFields={usedFields} />
     </div>
   );
 }

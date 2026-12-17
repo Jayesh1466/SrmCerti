@@ -9,7 +9,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ cert
   const { certificateId } = await params;
   const cert = await prisma.certificate.findUnique({
     where: { certificateId },
-    select: { status: true, filePath: true, regNumber: true, studentName: true, certificateId: true },
+    select: { status: true, filePath: true, details: true, regNumber: true, studentName: true, certificateId: true },
   });
   if (!cert || cert.status !== "generated" || !cert.filePath) {
     return NextResponse.json({ error: "Certificate not found" }, { status: 404 });

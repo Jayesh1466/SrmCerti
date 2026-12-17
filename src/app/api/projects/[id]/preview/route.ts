@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { generateCertificatePdf, generateCertificateId } from "@/lib/pdf";
 import { buildRowData } from "@/lib/rowData";
+import { getDetailFields } from "@/lib/details";
 import type { ParsedRow } from "@/lib/excel";
 
 // GET ?rowIndex=0 -> renders a live PDF preview for that student row using current template config
@@ -32,8 +33,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     logos: JSON.parse(template.logos),
     seals: JSON.parse(template.seals),
     signatures: JSON.parse(template.signatures),
-    studentNameField: JSON.parse(template.studentNameField),
-    regNumberField: JSON.parse(template.regNumberField),
+    detailFields: getDetailFields(template),
     textBlocks: JSON.parse(template.textBlocks),
     watermark: JSON.parse(template.watermark),
     qrConfig: JSON.parse(template.qrConfig),

@@ -1,4 +1,7 @@
 import * as XLSX from "xlsx";
+import { columnKey } from "@/lib/columns";
+import { buildRowData } from "@/lib/rowData";
+import type { UsedField } from "@/lib/details";
 
 export type ParsedRow = Record<string, string>;
 
@@ -7,7 +10,7 @@ export interface ParsedSheet {
   rows: ParsedRow[];
 }
 
-export function parseSpreadsheet(buffer: Buffer, filename: string): ParsedSheet {
+export function parseSpreadsheet(buffer: Buffer): ParsedSheet {
   const wb = XLSX.read(buffer, { type: "buffer" });
   const sheetName = wb.SheetNames[0];
   const sheet = wb.Sheets[sheetName];
@@ -17,70 +20,22 @@ export function parseSpreadsheet(buffer: Buffer, filename: string): ParsedSheet 
     blankrows: false,
   });
   if (json.length === 0) return { headers: [], rows: [] };
-  const headers = json[0].map((h) => String(h).trim());
-  const rows: ParsedRow[] = json.slice(1).map((r) => {
-    const obj: ParsedRow = {};
-    headers.forEach((h, i) => {
-      obj[h] = r[i] !== undefined ? String(r[i]).trim() : "";
-    });
-    return obj;
+
+  // Skip columns without a heading, and number repeated headings ("Mark", "Mark 2") so none is lost.
+  const columns: { header: string; index: number }[] = [];
+  const usedKeys = new Set<string>();
+  Array.from(json[0], (h) => String(h ?? "").trim()).forEach((raw, index) => {
+    if (!raw) return;
+    let header = raw;
+    for (let n = 2; usedKeys.has(columnKey(header)); n++) header = `${raw} ${n}`;
+    usedKeys.add(columnKey(header));
+    columns.push({ header, index });
   });
-  return { headers, rows };
-}
 
-// Common header variants for fuzzy auto-detection
-const NAME_VARIANTS = [
-  "name",
-  "student name",
-  "studentname",
-  "full name",
-  "fullname",
-  "participant name",
-  "participant",
-  "candidate name",
-];
-
-const REGNUM_VARIANTS = [
-  "registration number",
-  "registration no",
-  "reg no",
-  "reg number",
-  "regnum",
-  "reg_num",
-  "roll number",
-  "roll no",
-  "enrollment number",
-  "enrollment no",
-  "id",
-  "student id",
-  "registration_number",
-  "regno",
-];
-
-function normalize(s: string) {
-  return s.toLowerCase().replace(/[^a-z0-9]/g, " ").replace(/\s+/g, " ").trim();
-}
-
-function bestMatch(headers: string[], variants: string[]): string | null {
-  const normHeaders = headers.map((h) => ({ raw: h, norm: normalize(h) }));
-  // exact match first
-  for (const v of variants) {
-    const hit = normHeaders.find((h) => h.norm === v);
-    if (hit) return hit.raw;
-  }
-  // contains match
-  for (const v of variants) {
-    const hit = normHeaders.find((h) => h.norm.includes(v) || v.includes(h.norm));
-    if (hit) return hit.raw;
-  }
-  return null;
-}
-
-export function autoDetectColumns(headers: string[]) {
-  return {
-    student_name: bestMatch(headers, NAME_VARIANTS),
-    registration_number: bestMatch(headers, REGNUM_VARIANTS),
-  };
+  const rows: ParsedRow[] = json.slice(1).map((r) =>
+    Object.fromEntries(columns.map(({ header, index }) => [header, r[index] !== undefined ? String(r[index]).trim() : ""]))
+  );
+  return { headers: columns.map((c) => c.header), rows };
 }
 
 export interface ValidationError {
@@ -88,36 +43,19 @@ export interface ValidationError {
   reason: string;
 }
 
+// A row is rejected only when a required detail is blank. Repeated values (including whole repeated
+// rows) are allowed: every row gets its own certificate.
 export function validateRows(
   rows: ParsedRow[],
-  mapping: Record<string, string> // targetField -> sourceHeader
-): { errors: ValidationError[]; duplicateCount: number; missingCount: number } {
+  mapping: Record<string, string>, // field key -> sheet column
+  fields: UsedField[]
+): ValidationError[] {
+  const required = fields.filter((f) => f.required);
   const errors: ValidationError[] = [];
-  const seenReg = new Map<string, number>();
-  let duplicateCount = 0;
-  let missingCount = 0;
-
-  const nameCol = mapping["student_name"];
-  const regCol = mapping["registration_number"];
-
-  rows.forEach((row, idx) => {
-    const name = nameCol ? row[nameCol] : "";
-    const reg = regCol ? row[regCol] : "";
-    if (!name || !name.trim()) {
-      errors.push({ rowIndex: idx, reason: "Missing student name" });
-      missingCount++;
-    }
-    // Registration number is optional; only check duplicates when present.
-    if (reg && reg.trim()) {
-      const key = reg.trim().toLowerCase();
-      if (seenReg.has(key)) {
-        errors.push({ rowIndex: idx, reason: `Duplicate registration number (also row ${seenReg.get(key)! + 1})` });
-        duplicateCount++;
-      } else {
-        seenReg.set(key, idx);
-      }
-    }
+  rows.forEach((row, rowIndex) => {
+    const data = buildRowData(row, mapping);
+    const missing = required.filter((f) => !data[f.key]?.trim());
+    if (missing.length > 0) errors.push({ rowIndex, reason: `Missing ${missing.map((f) => f.label).join(", ")}` });
   });
-
-  return { errors, duplicateCount, missingCount };
+  return errors;
 }

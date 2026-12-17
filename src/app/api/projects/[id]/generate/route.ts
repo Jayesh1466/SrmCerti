@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/db";
-import { generateCertificatePdf, certificateFilename, generateCertificateId } from "@/lib/pdf";
+import { generateCertificatePdf, certificateStoragePath, generateCertificateId } from "@/lib/pdf";
 import { storage } from "@/lib/storage";
 import { buildRowData } from "@/lib/rowData";
-import type { ParsedRow } from "@/lib/excel";
+import { getDetailFields, getTemplateUsedFields, printedDetails } from "@/lib/details";
+import { validateRows, type ParsedRow } from "@/lib/excel";
 
 // Upper bound for a generation batch on Vercel (seconds).
 export const maxDuration = 300;
@@ -24,7 +25,8 @@ async function runGeneration(jobId: string, projectId: string, verifyBaseUrl: st
 
   const rows: ParsedRow[] = JSON.parse(dataset.rows);
   const mapping: Record<string, string> = JSON.parse(project.columnMapping || "{}");
-  const errorRowIndexes = new Set((JSON.parse(dataset.errors || "[]") as { rowIndex: number }[]).map((e) => e.rowIndex));
+  const usedFields = getTemplateUsedFields(template);
+  const errorRowIndexes = new Set(validateRows(rows, mapping, usedFields).map((e) => e.rowIndex));
 
   const validRows = rows
     .map((row, idx) => ({ row, idx }))
@@ -38,8 +40,7 @@ async function runGeneration(jobId: string, projectId: string, verifyBaseUrl: st
     logos: JSON.parse(template.logos),
     seals: JSON.parse(template.seals),
     signatures: JSON.parse(template.signatures),
-    studentNameField: JSON.parse(template.studentNameField),
-    regNumberField: JSON.parse(template.regNumberField),
+    detailFields: getDetailFields(template),
     textBlocks: JSON.parse(template.textBlocks),
     watermark: JSON.parse(template.watermark),
     qrConfig: JSON.parse(template.qrConfig),
@@ -52,18 +53,16 @@ async function runGeneration(jobId: string, projectId: string, verifyBaseUrl: st
   // Render + upload one certificate; returns the row to insert (never throws).
   async function produce(row: ParsedRow) {
     const data = buildRowData(row, mapping);
-    const studentName = data.student_name || "Unknown";
-    const regNumber = data.registration_number?.trim() || "";
+    const details = JSON.stringify(printedDetails(usedFields, data));
     const certificateId = generateCertificateId();
     try {
       const pdfBuffer = await generateCertificatePdf({ ...templateConfig, data, certificateId });
-      const filename = certificateFilename({ regNumber, studentName, certificateId });
-      const { url } = await storage.saveAt(pdfBuffer, `certificates/${projectId}/${filename}`, "application/pdf");
-      return { ok: true, record: { certificateId, projectId, studentName, regNumber, data: JSON.stringify(data), filePath: url, status: "generated" } };
+      const { url } = await storage.saveAt(pdfBuffer, certificateStoragePath({ projectId, certificateId }), "application/pdf");
+      return { ok: true, record: { certificateId, projectId, details, data: JSON.stringify(data), filePath: url, status: "generated" } };
     } catch (err) {
       return {
         ok: false,
-        record: { certificateId, projectId, studentName, regNumber, data: JSON.stringify({ ...data, error: String(err) }), status: "failed" },
+        record: { certificateId, projectId, details, data: JSON.stringify({ ...data, error: String(err) }), status: "failed" },
       };
     }
   }
@@ -93,17 +92,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params;
   const project = await prisma.certificateProject.findUnique({
     where: { id },
-    include: { datasets: true },
+    include: { template: true, datasets: true },
   });
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
   const dataset = project.datasets[project.datasets.length - 1];
   if (!dataset) return NextResponse.json({ error: "No dataset uploaded" }, { status: 400 });
 
   const rows: ParsedRow[] = JSON.parse(dataset.rows);
-  const errorRowIndexes = new Set((JSON.parse(dataset.errors || "[]") as { rowIndex: number }[]).map((e) => e.rowIndex));
-  const total = rows.length - errorRowIndexes.size;
+  // Checked again here rather than read from the last validation, as the template may have changed since.
+  const mapping: Record<string, string> = JSON.parse(project.columnMapping || "{}");
+  const invalidRows = validateRows(rows, mapping, getTemplateUsedFields(project.template)).length;
+  if (invalidRows === rows.length) {
+    return NextResponse.json({ error: "No rows to generate: every row is missing a required detail" }, { status: 400 });
+  }
+  const total = rows.length - invalidRows;
 
   // clear previous certificates for a clean regeneration run
+  const previous = await prisma.certificate.findMany({ where: { projectId: id }, select: { filePath: true } });
+  const previousFiles = [...new Set(previous.map((c) => c.filePath).filter((f): f is string => !!f))];
   await prisma.certificate.deleteMany({ where: { projectId: id } });
 
   const job = await prisma.generationJob.create({
@@ -116,12 +122,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // Runs after the response is sent; after() keeps a serverless function alive until it finishes
   // (bounded by maxDuration). The client polls GET /api/projects/[id]/jobs/[jobId] for progress.
-  after(() =>
-    runGeneration(job.id, id, origin).catch(async (err) => {
+  after(async () => {
+    await runGeneration(job.id, id, origin).catch(async (err) => {
       console.error("Generation failed", err);
       await prisma.generationJob.update({ where: { id: job.id }, data: { status: "failed" } });
-    })
-  );
+    });
+    // New files never reuse an old path, so the previous run's PDFs have to be removed explicitly.
+    await Promise.all(previousFiles.map((f) => storage.remove(f)));
+  });
 
   return NextResponse.json({ jobId: job.id, total });
 }

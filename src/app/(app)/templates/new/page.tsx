@@ -7,12 +7,14 @@ import { Input } from "@/components/ui/input";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Card, CardContent } from "@/components/ui/card";
 import { CanvasEditor, EditableItem } from "@/components/wizard/canvas-editor";
-import { FONT_OPTIONS, getFontOption } from "@/lib/fonts";
+import { DetailFieldsEditor, detailCanvasItems, toSampleData } from "@/components/templates/detail-fields-editor";
+import { columnLabel } from "@/lib/columns";
+import { substitutePlaceholders } from "@/lib/placeholders";
 import { uploadFile } from "@/lib/upload-client";
 import type {
   ImageOverlay,
   SignatureOverlay,
-  TextFieldConfig,
+  DetailField,
   TextBlock,
   WatermarkConfig,
   QrConfig,
@@ -25,8 +27,7 @@ const STEPS = [
   "Logos",
   "Seals",
   "Signatures",
-  "Student Name",
-  "Reg Number",
+  "Details",
   "Content",
   "Watermark/QR",
   "Review",
@@ -39,8 +40,6 @@ function newId() {
 const DEFAULT_POS: Position = { x: 0.35, y: 0.4, width: 0.3, height: 0.1 };
 
 const SAMPLE_DATA: Record<string, string> = {
-  student_name: "Name",
-  registration_number: "RAXXXXXXXXXXXXX",
   certificate_id: "CERT-SAMPLE-0001",
   event_name: "Sample Event Name",
   date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }),
@@ -52,16 +51,9 @@ const SAMPLE_DATA: Record<string, string> = {
   verification_url: "https://example.com/verify/CERT-SAMPLE-0001",
 };
 
-// Substitute {{placeholders}} with sample values so the live preview shows what the certificate will actually look like.
-function renderPreviewText(content: string): string {
-  return content.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, key) => SAMPLE_DATA[key] ?? match);
-}
-
-function applyCaseTransform(text: string, transform?: TextFieldConfig["caseTransform"]): string {
-  if (transform === "upper") return text.toUpperCase();
-  if (transform === "lower") return text.toLowerCase();
-  if (transform === "title") return text.replace(/\w\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
-  return text;
+// Fill {{placeholders}} with sample values so the live preview shows what the certificate will actually look like.
+function renderPreviewText(content: string, sheetSample: Record<string, string>): string {
+  return substitutePlaceholders(content, { ...SAMPLE_DATA, ...sheetSample }, (name) => `{{${name}}}`);
 }
 
 // Auto-arrange logos evenly across the top of the certificate, in the order they appear in the array.
@@ -92,22 +84,8 @@ export default function NewTemplatePage() {
   const [logos, setLogos] = useState<ImageOverlay[]>([]);
   const [seals, setSeals] = useState<ImageOverlay[]>([]);
   const [signatures, setSignatures] = useState<SignatureOverlay[]>([]);
-  const [studentNameField, setStudentNameField] = useState<TextFieldConfig>({
-    enabled: false,
-    position: { x: 0.3, y: 0.45, width: 0.4, height: 0.08 },
-    fontFamily: "Helvetica",
-    fontSize: 28,
-    color: "#111111",
-    caseTransform: "none",
-  });
-  const [regNumberField, setRegNumberField] = useState<TextFieldConfig>({
-    enabled: false,
-    position: { x: 0.4, y: 0.58, width: 0.2, height: 0.05 },
-    fontFamily: "Helvetica",
-    fontSize: 12,
-    color: "#333333",
-    format: "({{registration_number}})",
-  });
+  const [detailFields, setDetailFields] = useState<DetailField[]>([]);
+  const [sheet, setSheet] = useState<{ headers: string[]; sample: Record<string, string> }>({ headers: [], sample: {} });
   const [textBlocks, setTextBlocks] = useState<TextBlock[]>([]);
   const [watermark, setWatermark] = useState<WatermarkConfig>({ enabled: false, opacity: 0.15 });
   const [qrConfig, setQrConfig] = useState<QrConfig>({ enabled: false, position: { x: 0.85, y: 0.85, width: 0.1, height: 0.1 } });
@@ -118,35 +96,9 @@ export default function NewTemplatePage() {
     logos.forEach((l) => items.push({ id: l.id, label: l.name, position: l.position, kind: "image", imageUrl: l.assetUrl }));
     seals.forEach((s) => items.push({ id: s.id, label: s.name, position: s.position, kind: "image", imageUrl: s.assetUrl }));
     signatures.forEach((s) => items.push({ id: s.id, label: s.name, position: s.position, kind: "image", imageUrl: s.assetUrl }));
-    if (studentNameField.enabled) {
-      items.push({
-        id: "studentName",
-        label: "Student Name",
-        position: studentNameField.position,
-        kind: "text",
-        textPreview: applyCaseTransform(SAMPLE_DATA.student_name, studentNameField.caseTransform),
-        fontSize: studentNameField.fontSize,
-        fontColor: studentNameField.color,
-        fontFamily: getFontOption(studentNameField.fontFamily).cssFamily,
-        align: "left",
-        verticalAlign: "bottom",
-      });
-    }
-    if (regNumberField.enabled) {
-      items.push({
-        id: "regNumber",
-        label: "Registration Number",
-        position: regNumberField.position,
-        kind: "text",
-        textPreview: renderPreviewText(regNumberField.format || "{{registration_number}}"),
-        fontSize: regNumberField.fontSize,
-        fontColor: regNumberField.color,
-        fontFamily: getFontOption(regNumberField.fontFamily).cssFamily,
-        align: "left",
-        verticalAlign: "bottom",
-      });
-    }
-    textBlocks.forEach((t) => items.push({ id: t.id, label: "Text block", position: t.position, kind: "text", textPreview: renderPreviewText(t.content), fontSize: t.fontSize, fontColor: t.color, align: t.align }));
+    const sheetSample = toSampleData(sheet.sample);
+    items.push(...detailCanvasItems(detailFields, sheetSample));
+    textBlocks.forEach((t) => items.push({ id: t.id, label: "Text block", position: t.position, kind: "text", textPreview: renderPreviewText(t.content, sheetSample), fontSize: t.fontSize, fontColor: t.color, align: t.align }));
     if (watermark.enabled && watermark.assetUrl && watermark.position) {
       items.push({ id: "watermark", label: "Watermark", position: watermark.position, kind: "image", imageUrl: watermark.assetUrl });
     }
@@ -154,14 +106,13 @@ export default function NewTemplatePage() {
       items.push({ id: "qr", label: "QR Code", position: qrConfig.position, kind: "text", textPreview: "[QR]" });
     }
     return items;
-  }, [logos, seals, signatures, studentNameField, regNumberField, textBlocks, watermark, qrConfig]);
+  }, [logos, seals, signatures, detailFields, sheet, textBlocks, watermark, qrConfig]);
 
   function updatePosition(id: string, pos: Position) {
     setLogos((prev) => prev.map((l) => (l.id === id ? { ...l, position: pos } : l)));
     setSeals((prev) => prev.map((s) => (s.id === id ? { ...s, position: pos } : s)));
     setSignatures((prev) => prev.map((s) => (s.id === id ? { ...s, position: pos } : s)));
-    if (id === "studentName") setStudentNameField((f) => ({ ...f, position: pos }));
-    if (id === "regNumber") setRegNumberField((f) => ({ ...f, position: pos }));
+    setDetailFields((prev) => prev.map((f) => (f.id === id ? { ...f, position: pos } : f)));
     if (id === "watermark") setWatermark((w) => ({ ...w, position: pos }));
     if (id === "qr") setQrConfig((q) => ({ ...q, position: pos }));
     setTextBlocks((prev) => prev.map((t) => (t.id === id ? { ...t, position: pos } : t)));
@@ -215,6 +166,23 @@ export default function NewTemplatePage() {
     }
   }
 
+  async function handleSheet(file: File) {
+    setUploading(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/columns", { method: "POST", body: form });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error(data?.error || `HTTP ${res.status}`);
+      setSheet(data);
+    } catch (err) {
+      setError(`Could not read the sheet: ${(err as Error).message}`);
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function handleSave() {
     if (!bg || !name) {
       setError("Template name and background are required");
@@ -235,8 +203,7 @@ export default function NewTemplatePage() {
           logos,
           seals,
           signatures,
-          studentNameField,
-          regNumberField,
+          detailFields,
           textBlocks,
           watermark,
           qrConfig,
@@ -348,32 +315,24 @@ export default function NewTemplatePage() {
             )}
 
             {step === 4 && (
-              <TextFieldEditor
-                title="Student Name Field"
-                field={studentNameField}
-                onChange={setStudentNameField}
-                showEnableToggle
-                enableLabel="Show student name on certificate"
-                showCaseTransform
-              />
+              <div className="space-y-4">
+                <h3 className="font-medium">Certificate Details</h3>
+                <div>
+                  <label htmlFor="sheet" className="mb-1 block text-sm">Sheet to take columns from (Excel/CSV)</label>
+                  <input id="sheet" type="file" accept=".xlsx,.xls,.csv" disabled={uploading} onChange={(e) => e.target.files?.[0] && handleSheet(e.target.files[0])} />
+                  <p className="mt-1 text-xs text-slate-500">Only the column names are used here. You upload the full sheet when generating.</p>
+                </div>
+                <DetailFieldsEditor columns={sheet.headers} fields={detailFields} onChange={setDetailFields} activeId={activeId} onSelect={setActiveId} />
+              </div>
             )}
 
             {step === 5 && (
-              <TextFieldEditor
-                title="Registration Number Field"
-                field={regNumberField}
-                onChange={setRegNumberField}
-                showFormat
-                showEnableToggle
-                enableLabel="Show registration number on certificate"
-              />
-            )}
-
-            {step === 6 && (
               <div className="space-y-3">
                 <h3 className="font-medium">Certificate Content (text blocks)</h3>
                 <p className="text-xs text-slate-500">
-                  Use placeholders: {"{{student_name}} {{registration_number}} {{date}} {{event_name}} {{organization}} {{college}} {{department}}"} or custom {"{{your_field}}"}
+                  Put any sheet column inside a sentence by writing its name in double braces, e.g.{" "}
+                  {(sheet.headers.length ? sheet.headers : ["Event Name", "Department"]).map((h) => `{{${h}}}`).join(" ")}.
+                  {" {{date}}"} is today&apos;s date unless your sheet has a Date column.
                 </p>
                 {textBlocks.map((tb) => (
                   <div key={tb.id} className="space-y-2 rounded border p-3">
@@ -410,7 +369,7 @@ export default function NewTemplatePage() {
               </div>
             )}
 
-            {step === 7 && (
+            {step === 6 && (
               <div className="space-y-5">
                 <div>
                   <label className="flex items-center gap-2 text-sm font-medium">
@@ -434,7 +393,7 @@ export default function NewTemplatePage() {
               </div>
             )}
 
-            {step === 8 && (
+            {step === 7 && (
               <div className="space-y-3 text-sm">
                 <h3 className="font-medium">Review</h3>
                 <ul className="space-y-1 text-slate-600">
@@ -443,6 +402,7 @@ export default function NewTemplatePage() {
                   <li>Logos: {logos.length}</li>
                   <li>Seals: {seals.length}</li>
                   <li>Signatures: {signatures.length}</li>
+                  <li>Details: {detailFields.map((f) => columnLabel(f.column)).join(", ") || "none"}</li>
                   <li>Text blocks: {textBlocks.length}</li>
                   <li>Watermark: {watermark.enabled ? "enabled" : "disabled"}</li>
                   <li>QR code: {qrConfig.enabled ? "enabled" : "disabled"}</li>
@@ -559,72 +519,6 @@ function OverlayStep({
           <button className="ml-auto text-xs text-red-600" onClick={() => onRemove(item.id)}>Remove</button>
         </div>
       ))}
-    </div>
-  );
-}
-
-function TextFieldEditor({
-  title,
-  field,
-  onChange,
-  showCaseTransform,
-  showFormat,
-  showEnableToggle,
-  enableLabel,
-}: {
-  title: string;
-  field: TextFieldConfig;
-  onChange: (f: TextFieldConfig) => void;
-  showCaseTransform?: boolean;
-  showFormat?: boolean;
-  showEnableToggle?: boolean;
-  enableLabel?: string;
-}) {
-  const disabled = showEnableToggle && !field.enabled;
-  return (
-    <div className="space-y-3">
-      <h3 className="font-medium">{title}</h3>
-      {showEnableToggle && (
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" checked={!!field.enabled} onChange={(e) => onChange({ ...field, enabled: e.target.checked })} />
-          {enableLabel || "Enable this field"}
-        </label>
-      )}
-      <div className={`grid grid-cols-2 gap-2 ${disabled ? "pointer-events-none opacity-40" : ""}`}>
-        <div>
-          <label className="block text-xs">Font</label>
-          <select className="w-full rounded border border-slate-300 px-2 py-1 text-sm" value={field.fontFamily} onChange={(e) => onChange({ ...field, fontFamily: e.target.value })}>
-            {FONT_OPTIONS.map((f) => (
-              <option key={f.value} value={f.value}>{f.label}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs">Font size</label>
-          <Input type="number" value={field.fontSize} onChange={(e) => onChange({ ...field, fontSize: Number(e.target.value) })} />
-        </div>
-        <div>
-          <label className="block text-xs">Color</label>
-          <ColorPicker value={field.color} onChange={(hex) => onChange({ ...field, color: hex })} />
-        </div>
-        {showCaseTransform && (
-          <div>
-            <label className="block text-xs">Case</label>
-            <select className="w-full rounded border border-slate-300 px-2 py-1 text-sm" value={field.caseTransform} onChange={(e) => onChange({ ...field, caseTransform: e.target.value as TextFieldConfig["caseTransform"] })}>
-              <option value="none">As-is</option>
-              <option value="upper">UPPERCASE</option>
-              <option value="lower">lowercase</option>
-              <option value="title">Title Case</option>
-            </select>
-          </div>
-        )}
-        {showFormat && (
-          <div className="col-span-2">
-            <label className="block text-xs">Format string</label>
-            <Input value={field.format} onChange={(e) => onChange({ ...field, format: e.target.value })} placeholder="({{registration_number}})" />
-          </div>
-        )}
-      </div>
     </div>
   );
 }

@@ -38,8 +38,9 @@ model Template {
   logos          String   @default("[]") // JSON
   seals          String   @default("[]") // JSON
   signatures     String   @default("[]") // JSON
-  studentNameField String @default("{}") // JSON
-  regNumberField String   @default("{}") // JSON
+  detailFields   String? // JSON list of sheet columns printed on the certificate; null = template predates it
+  studentNameField String @default("{}") // JSON, only read while detailFields is null
+  regNumberField String   @default("{}") // JSON, only read while detailFields is null
   textBlocks     String   @default("[]") // JSON
   watermark      String   @default("{}") // JSON
   qrConfig       String   @default("{}") // JSON
@@ -77,8 +78,9 @@ model Certificate {
   certificateId String   @unique // CERT-xxxx
   projectId     String
   project       CertificateProject @relation(fields: [projectId], references: [id])
-  studentName   String
-  regNumber     String
+  details       String? // JSON list of { label, value } printed on the certificate; null = predates it
+  studentName   String   @default("") // only set on certificates where details is null
+  regNumber     String   @default("") // only set on certificates where details is null
   data          String   @default("{}") // JSON of all fields used
   filePath      String?
   status        String   @default("pending") // pending | generated | failed

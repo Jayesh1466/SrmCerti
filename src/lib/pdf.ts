@@ -7,11 +7,13 @@ import { randomBytes } from "crypto";
 import { readStoredFile } from "@/lib/storage";
 import { substitutePlaceholders, applyCaseTransform } from "@/lib/placeholders";
 import { getFontOption } from "@/lib/fonts";
+import { columnKey } from "@/lib/columns";
+import { certificateDetails } from "@/lib/details";
 import type {
   Position,
   ImageOverlay,
   SignatureOverlay,
-  TextFieldConfig,
+  DetailField,
   TextBlock,
   WatermarkConfig,
   QrConfig,
@@ -112,12 +114,11 @@ export interface GenerateCertificateOptions {
   logos: ImageOverlay[];
   seals: ImageOverlay[];
   signatures: SignatureOverlay[];
-  studentNameField: TextFieldConfig;
-  regNumberField: TextFieldConfig;
+  detailFields: DetailField[];
   textBlocks: TextBlock[];
   watermark: WatermarkConfig;
   qrConfig: QrConfig;
-  data: Record<string, string>; // placeholder values, includes student_name, registration_number, etc
+  data: Record<string, string>; // placeholder values, keyed by columnKey(sheet column)
   certificateId: string;
   verifyBaseUrl: string;
 }
@@ -234,34 +235,18 @@ export async function generateCertificatePdf(opts: GenerateCertificateOptions): 
   const pdfDoc = await PDFDocument.load(await getBasePdf(opts));
   const page = pdfDoc.getPage(0);
 
-  // Student name field
-  if (opts.studentNameField?.enabled && opts.studentNameField.position) {
-    const font = await mapFont(pdfDoc, opts.studentNameField.fontFamily);
-    const rect = posToRect(opts.studentNameField.position, opts.pageWidth, opts.pageHeight);
-    const text = applyCaseTransform(opts.data.student_name || "", opts.studentNameField.caseTransform);
-    const fontSize = opts.studentNameField.fontSize || 24;
-    page.drawText(text, {
+  // Details from the sheet
+  for (const field of opts.detailFields) {
+    if (!opts.data[columnKey(field.column)]?.trim()) continue;
+    const font = await mapFont(pdfDoc, field.fontFamily);
+    const rect = posToRect(field.position, opts.pageWidth, opts.pageHeight);
+    const fontSize = field.fontSize || 24;
+    page.drawText(applyCaseTransform(substitutePlaceholders(field.format, opts.data), field.caseTransform), {
       x: rect.x,
       y: bottomBaseline(font, fontSize, rect.y),
       size: fontSize,
       font,
-      color: hexToRgb(opts.studentNameField.color || "#000000"),
-    });
-  }
-
-  // Registration number field
-  if (opts.regNumberField?.enabled && opts.regNumberField.position && opts.data.registration_number?.trim()) {
-    const font = await mapFont(pdfDoc, opts.regNumberField.fontFamily);
-    const rect = posToRect(opts.regNumberField.position, opts.pageWidth, opts.pageHeight);
-    const format = opts.regNumberField.format || "{{registration_number}}";
-    const text = substitutePlaceholders(format, opts.data);
-    const fontSize = opts.regNumberField.fontSize || 12;
-    page.drawText(text, {
-      x: rect.x,
-      y: bottomBaseline(font, fontSize, rect.y),
-      size: fontSize,
-      font,
-      color: hexToRgb(opts.regNumberField.color || "#000000"),
+      color: hexToRgb(field.color || "#000000"),
     });
   }
 
@@ -299,10 +284,17 @@ export async function generateCertificatePdf(opts: GenerateCertificateOptions): 
   return Buffer.from(bytes);
 }
 
-// PDF filename for a certificate: the registration number, or name + certificate ID when there is none.
-export function certificateFilename(cert: { regNumber: string; studentName: string; certificateId: string }): string {
-  const base = cert.regNumber.trim() ? cert.regNumber : `${cert.studentName}_${cert.certificateId}`;
-  return `${sanitizeFilename(base)}.pdf`;
+// PDF filename for a certificate: its first two details (e.g. name and registration number).
+export function certificateFilename(cert: { details: string | null; regNumber: string; studentName: string; certificateId: string }): string {
+  const base = sanitizeFilename(certificateDetails(cert).slice(0, 2).map((d) => d.value).join("_"));
+  // Nothing readable left, e.g. no details or a name in a non-Latin script.
+  return `${/[a-zA-Z0-9]/.test(base) && base !== "certificate" ? base : cert.certificateId}.pdf`;
+}
+
+// Where a certificate's PDF is stored. Named by the unique certificate ID, because details such as
+// names can repeat within a sheet and would overwrite each other.
+export function certificateStoragePath(cert: { projectId: string; certificateId: string }): string {
+  return `certificates/${cert.projectId}/${cert.certificateId}.pdf`;
 }
 
 export function sanitizeFilename(name: string): string {
