@@ -8,25 +8,20 @@ import { FONT_OPTIONS, getFontOption } from "@/lib/fonts";
 import { applyCaseTransform, substitutePlaceholders } from "@/lib/placeholders";
 import type { DetailField } from "@/lib/types";
 
-// Canvas boxes for the details, filled with the sheet's first row (or the column name if unknown).
-export function detailCanvasItems(fields: DetailField[], sampleData: Record<string, string>): EditableItem[] {
+// Canvas boxes for the details, showing column names rather than values from the sheet.
+export function detailCanvasItems(fields: DetailField[]): EditableItem[] {
   return fields.map((f) => ({
     id: f.id,
     label: columnLabel(f.column),
     position: f.position,
     kind: "text",
-    textPreview: applyCaseTransform(substitutePlaceholders(f.format, sampleData, columnLabel), f.caseTransform),
+    textPreview: applyCaseTransform(substitutePlaceholders(f.format, {}, columnLabel), f.caseTransform),
     fontSize: f.fontSize,
     fontColor: f.color,
     fontFamily: getFontOption(f.fontFamily).cssFamily,
     align: "left",
     verticalAlign: "bottom",
   }));
-}
-
-// First sheet row keyed for placeholders. Blank cells are left out so the preview shows the column name.
-export function toSampleData(row: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(row).filter(([, v]) => v).map(([k, v]) => [columnKey(k), v]));
 }
 
 function newDetail(column: string, index: number): DetailField {

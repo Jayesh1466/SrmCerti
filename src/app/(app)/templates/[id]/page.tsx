@@ -23,7 +23,7 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
     orderBy: { createdAt: "desc" },
     select: { rows: true },
   });
-  const sampleRow = dataset ? (JSON.parse(dataset.rows)[0] ?? {}) : {};
+  const columns = dataset ? Object.keys(JSON.parse(dataset.rows)[0] ?? {}) : [];
   const qrConfigForSettings = {
     enabled: false,
     position: { x: 0.85, y: 0.85, width: 0.1, height: 0.1 },
@@ -64,7 +64,7 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
           naturalHeight={template.height}
           initialDetailFields={getDetailFields(template)}
           initialQrConfig={qrConfigForSettings}
-          sampleRow={sampleRow}
+          columns={columns}
         />
       </GenerationPanel>
     </div>

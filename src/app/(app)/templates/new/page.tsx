@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Card, CardContent } from "@/components/ui/card";
 import { CanvasEditor, EditableItem } from "@/components/wizard/canvas-editor";
-import { DetailFieldsEditor, detailCanvasItems, toSampleData } from "@/components/templates/detail-fields-editor";
-import { columnLabel } from "@/lib/columns";
+import { DetailFieldsEditor, detailCanvasItems } from "@/components/templates/detail-fields-editor";
+import { columnKey, columnLabel } from "@/lib/columns";
 import { substitutePlaceholders } from "@/lib/placeholders";
 import { uploadFile } from "@/lib/upload-client";
 import type {
@@ -51,9 +51,10 @@ const SAMPLE_DATA: Record<string, string> = {
   verification_url: "https://example.com/verify/CERT-SAMPLE-0001",
 };
 
-// Fill {{placeholders}} with sample values so the live preview shows what the certificate will actually look like.
-function renderPreviewText(content: string, sheetSample: Record<string, string>): string {
-  return substitutePlaceholders(content, { ...SAMPLE_DATA, ...sheetSample }, (name) => `{{${name}}}`);
+// In the live preview, show sheet columns by name and fill the other {{placeholders}} with sample values.
+function renderPreviewText(content: string, columns: string[]): string {
+  const columnNames = Object.fromEntries(columns.map((c) => [columnKey(c), c]));
+  return substitutePlaceholders(content, { ...SAMPLE_DATA, ...columnNames }, (name) => `{{${name}}}`);
 }
 
 // Auto-arrange logos evenly across the top of the certificate, in the order they appear in the array.
@@ -85,7 +86,7 @@ export default function NewTemplatePage() {
   const [seals, setSeals] = useState<ImageOverlay[]>([]);
   const [signatures, setSignatures] = useState<SignatureOverlay[]>([]);
   const [detailFields, setDetailFields] = useState<DetailField[]>([]);
-  const [sheet, setSheet] = useState<{ headers: string[]; sample: Record<string, string> }>({ headers: [], sample: {} });
+  const [sheet, setSheet] = useState<{ headers: string[] }>({ headers: [] });
   const [textBlocks, setTextBlocks] = useState<TextBlock[]>([]);
   const [watermark, setWatermark] = useState<WatermarkConfig>({ enabled: false, opacity: 0.15 });
   const [qrConfig, setQrConfig] = useState<QrConfig>({ enabled: false, position: { x: 0.85, y: 0.85, width: 0.1, height: 0.1 } });
@@ -96,9 +97,8 @@ export default function NewTemplatePage() {
     logos.forEach((l) => items.push({ id: l.id, label: l.name, position: l.position, kind: "image", imageUrl: l.assetUrl }));
     seals.forEach((s) => items.push({ id: s.id, label: s.name, position: s.position, kind: "image", imageUrl: s.assetUrl }));
     signatures.forEach((s) => items.push({ id: s.id, label: s.name, position: s.position, kind: "image", imageUrl: s.assetUrl }));
-    const sheetSample = toSampleData(sheet.sample);
-    items.push(...detailCanvasItems(detailFields, sheetSample));
-    textBlocks.forEach((t) => items.push({ id: t.id, label: "Text block", position: t.position, kind: "text", textPreview: renderPreviewText(t.content, sheetSample), fontSize: t.fontSize, fontColor: t.color, align: t.align }));
+    items.push(...detailCanvasItems(detailFields));
+    textBlocks.forEach((t) => items.push({ id: t.id, label: "Text block", position: t.position, kind: "text", textPreview: renderPreviewText(t.content, sheet.headers), fontSize: t.fontSize, fontColor: t.color, align: t.align }));
     if (watermark.enabled && watermark.assetUrl && watermark.position) {
       items.push({ id: "watermark", label: "Watermark", position: watermark.position, kind: "image", imageUrl: watermark.assetUrl });
     }

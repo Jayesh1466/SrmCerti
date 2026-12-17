@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CanvasEditor, EditableItem } from "@/components/wizard/canvas-editor";
-import { DetailFieldsEditor, detailCanvasItems, toSampleData } from "@/components/templates/detail-fields-editor";
+import { DetailFieldsEditor, detailCanvasItems } from "@/components/templates/detail-fields-editor";
 import type { DetailField, Position, QrConfig } from "@/lib/types";
 
 const DEFAULT_QR_POSITION: Position = { x: 0.85, y: 0.85, width: 0.1, height: 0.1 };
@@ -17,7 +17,7 @@ export function DetailSettings({
   naturalHeight,
   initialDetailFields,
   initialQrConfig,
-  sampleRow,
+  columns,
 }: {
   templateId: string;
   backgroundUrl: string;
@@ -25,7 +25,7 @@ export function DetailSettings({
   naturalHeight: number;
   initialDetailFields: DetailField[];
   initialQrConfig: QrConfig;
-  sampleRow: Record<string, string>; // first row of the uploaded sheet
+  columns: string[]; // of the uploaded sheet
 }) {
   const router = useRouter();
   const [detailFields, setDetailFields] = useState<DetailField[]>(initialDetailFields);
@@ -33,15 +33,14 @@ export function DetailSettings({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const columns = Object.keys(sampleRow);
 
   const canvasItems: EditableItem[] = useMemo(() => {
-    const items = detailCanvasItems(detailFields, toSampleData(sampleRow));
+    const items = detailCanvasItems(detailFields);
     if (qrConfig.enabled) {
       items.push({ id: "qr", label: "QR Code", position: qrConfig.position || DEFAULT_QR_POSITION, kind: "text", textPreview: "[QR]" });
     }
     return items;
-  }, [detailFields, qrConfig, sampleRow]);
+  }, [detailFields, qrConfig]);
 
   function updatePosition(id: string, position: Position) {
     setMessage(null);
