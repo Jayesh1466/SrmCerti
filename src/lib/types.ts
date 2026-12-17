@@ -29,6 +29,14 @@ export interface TextFieldConfig {
   format?: string; // e.g. "({{registration_number}})"
 }
 
+// A sheet column printed on the certificate.
+export interface DetailField extends TextFieldConfig {
+  id: string;
+  column: string; // column heading, e.g. "Reg No"
+  format: string; // printed text, e.g. "Reg No: {{Reg No}}"
+  required: boolean; // rows where this is blank are skipped
+}
+
 export interface TextBlock {
   id: string;
   content: string; // static text mixed with {{placeholders}}
@@ -55,8 +63,7 @@ export interface TemplateConfig {
   logos: ImageOverlay[];
   seals: ImageOverlay[];
   signatures: SignatureOverlay[];
-  studentNameField: TextFieldConfig;
-  regNumberField: TextFieldConfig;
+  detailFields: DetailField[];
   textBlocks: TextBlock[];
   watermark: WatermarkConfig;
   qrConfig: QrConfig;

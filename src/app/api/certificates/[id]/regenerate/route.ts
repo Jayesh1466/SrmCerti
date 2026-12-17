@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { generateCertificatePdf, certificateFilename, generateCertificateId } from "@/lib/pdf";
+import { generateCertificatePdf, certificateStoragePath, generateCertificateId } from "@/lib/pdf";
+import { getDetailFields, getTemplateUsedFields, printedDetails } from "@/lib/details";
 import { storage } from "@/lib/storage";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -15,6 +16,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const data = JSON.parse(cert.data || "{}");
   const certificateId = cert.certificateId || generateCertificateId();
 
+  // Certificates keep the sheet values they were generated from, so a column that was renamed or
+  // added to the template since may be missing. Don't replace a good PDF with a blank one.
+  const usedFields = getTemplateUsedFields(template);
+  const missing = usedFields.filter((f) => f.required && !data[f.key]?.trim());
+  if (missing.length > 0) {
+    return NextResponse.json(
+      { error: `This certificate has no ${missing.map((f) => f.label).join(", ")}. Upload the sheet and generate again.` },
+      { status: 400 }
+    );
+  }
+
   try {
     const pdfBuffer = await generateCertificatePdf({
       backgroundUrl: template.backgroundPath,
@@ -23,8 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       logos: JSON.parse(template.logos),
       seals: JSON.parse(template.seals),
       signatures: JSON.parse(template.signatures),
-      studentNameField: JSON.parse(template.studentNameField),
-      regNumberField: JSON.parse(template.regNumberField),
+      detailFields: getDetailFields(template),
       textBlocks: JSON.parse(template.textBlocks),
       watermark: JSON.parse(template.watermark),
       qrConfig: JSON.parse(template.qrConfig),
@@ -33,13 +44,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       verifyBaseUrl: req.nextUrl.origin,
     });
 
-    const filename = certificateFilename(cert);
-    const { url: publicPath } = await storage.saveAt(pdfBuffer, `certificates/${cert.projectId}/${filename}`, "application/pdf");
+    const { url: publicPath } = await storage.saveAt(pdfBuffer, certificateStoragePath({ projectId: cert.projectId, certificateId }), "application/pdf");
 
     const updated = await prisma.certificate.update({
       where: { id },
-      data: { filePath: publicPath, status: "generated" },
+      data: { filePath: publicPath, status: "generated", details: JSON.stringify(printedDetails(usedFields, data)) },
     });
+    // Certificates made before files were named by certificate ID move to a new path; drop the old file.
+    if (cert.filePath && cert.filePath !== publicPath) await storage.remove(cert.filePath);
     return NextResponse.json(updated);
   } catch (err) {
     await prisma.certificate.update({ where: { id }, data: { status: "failed" } });

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { certificateDetails } from "@/lib/details";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { CertificateViewer } from "@/components/verify/certificate-viewer";
 
@@ -10,7 +11,6 @@ export default async function VerifyPage({ params }: { params: Promise<{ certifi
   });
 
   const valid = !!cert && cert.status === "generated";
-  const data = cert ? JSON.parse(cert.data || "{}") : {};
 
   return (
     <div className="flex min-h-screen items-start justify-center bg-slate-50 px-4 py-8 sm:items-center">
@@ -21,11 +21,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ certifi
             <h1 className="text-xl font-bold text-slate-900">Certificate Verified</h1>
             <p className="mb-4 text-sm text-slate-500">This certificate is authentic and was issued by SRM Institute of Science and Technology, Ramapuram.</p>
             <div className="mx-auto max-w-md space-y-2 rounded-md bg-slate-50 p-4 text-left text-sm">
-              <Row label="Student Name" value={cert!.studentName} />
-              {cert!.regNumber && <Row label="Registration Number" value={cert!.regNumber} />}
-              {data.event_name && <Row label="Event" value={data.event_name} />}
-              {data.organization && <Row label="Organization" value={data.organization} />}
-              {data.date && <Row label="Date" value={data.date} />}
+              {certificateDetails(cert!).map((d, i) => (
+                <Row key={i} label={d.label} value={d.value} />
+              ))}
               <Row label="Certificate ID" value={cert!.certificateId} mono />
               <Row label="Project" value={cert!.project.name} />
             </div>

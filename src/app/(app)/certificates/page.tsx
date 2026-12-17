@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { certificateSummary } from "@/lib/details";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default async function CertificatesPage() {
@@ -17,8 +18,7 @@ export default async function CertificatesPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-slate-500">
-                <th className="p-3">Student</th>
-                <th>Reg Number</th>
+                <th className="p-3">Details</th>
                 <th>Template</th>
                 <th>Certificate ID</th>
                 <th>Status</th>
@@ -28,8 +28,7 @@ export default async function CertificatesPage() {
             <tbody>
               {certificates.map((c) => (
                 <tr key={c.id} className="border-b last:border-0">
-                  <td className="p-3">{c.studentName}</td>
-                  <td>{c.regNumber}</td>
+                  <td className="p-3">{certificateSummary(c)}</td>
                   <td>
                     <Link href={`/templates/${c.project.templateId}`} className="text-blue-600 hover:underline">
                       {c.project.template.name}
@@ -46,7 +45,7 @@ export default async function CertificatesPage() {
                 </tr>
               ))}
               {certificates.length === 0 && (
-                <tr><td colSpan={6} className="p-3 text-slate-500">No certificates generated yet.</td></tr>
+                <tr><td colSpan={5} className="p-3 text-slate-500">No certificates generated yet.</td></tr>
               )}
             </tbody>
           </table>

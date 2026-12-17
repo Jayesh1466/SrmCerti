@@ -50,27 +50,28 @@ Pages under `/dashboard`, `/templates`, `/assets`, `/certificates` and `/setting
 3. **Step 2 — Logos**: upload one or more logo images. Each is added to the live preview as a draggable/resizable box — drag it into place, drag a corner to resize.
 4. **Step 3 — Seals** (optional): same pattern as logos.
 5. **Step 4 — Signatures**: upload a signature image, set the signer's name and designation. It renders on the canvas with the name/designation label beneath it.
-6. **Step 5 — Student Name**: position the name field on the canvas, pick font, size, color, and case transform (as-is / UPPERCASE / lowercase / Title Case).
-7. **Step 6 — Registration Number**: position the field and set a format string, e.g. `({{registration_number}})`.
-8. **Step 7 — Content**: add one or more text blocks mixing static text with placeholders: `{{student_name}}`, `{{registration_number}}`, `{{date}}`, `{{event_name}}`, `{{organization}}`, `{{college}}`, `{{department}}`, or any custom `{{field}}` you plan to map from your spreadsheet.
-9. **Step 8 — Watermark/QR**: optionally enable a watermark image (with opacity) and/or a QR code, which will encode a link to `/verify/[certificateId]`.
-10. **Step 9 — Review**: check the summary and click **Save Template**.
+6. **Step 5 — Details**: pick your Excel/CSV file to list its columns, then click the ones to print on the certificate (or type a column name). Each detail has its own text (e.g. `Reg No: {{Reg No}}`), font, size, color and case, and can be marked **Required**, so rows where it is blank are skipped.
+7. **Step 6 — Content**: add text blocks mixing static text with any sheet column, written as `{{Column Name}}`. `{{date}}` is today's date unless the sheet has a Date column.
+8. **Step 7 — Watermark/QR**: optionally enable a watermark image (with opacity) and/or a QR code, which will encode a link to `/verify/[certificateId]`.
+9. **Step 8 — Review**: check the summary and click **Save Template**.
+
+Details can be changed later under **Certificate Details & QR Code** on the template page.
 
 All overlay positions are stored as **normalized 0–1 fractions** of the template's width/height, so they scale correctly to the full-resolution PDF at generation time — the same react-konva canvas (`src/components/wizard/canvas-editor.tsx`) is reused across every step for live drag/resize fine-tuning.
 
 ## 6. Creating a project & generating certificates
 
 1. Go to **Projects → New Project**, name it, and pick a saved template.
-2. On the project page, **Step 1**: upload an Excel (`.xlsx`) or CSV file of students. The parser (`src/lib/excel.ts`) auto-detects "Name" and "Registration Number" columns via fuzzy header matching (handles variants like "Reg No", "Roll Number", "Student Name", etc.).
-3. **Step 2 — Column Mapping**: confirm or remap any column to `student_name`, `registration_number`, or the custom fields (`date`, `event_name`, `organization`, `college`, `department`). Click **Validate** to see row counts, missing-field errors, and duplicate registration numbers.
+2. On the project page, **Step 1**: upload an Excel (`.xlsx`) or CSV file of students. Every column becomes available for the certificate.
+3. **Step 2 — Check Columns**: each detail on the certificate is matched to the sheet column of the same name; pick another if the sheet uses a different heading. Click **Validate** to see row counts and rows missing a required detail. Repeated values are allowed: every row gets its own certificate.
 4. **Step 3 — Preview**: pick a row index and click **Preview PDF** to render one real certificate with that student's actual data, in a new tab.
-5. **Step 4 — Generate**: click **Generate All**. A `GenerationJob` row tracks total/completed/failed and the page polls `/api/projects/[id]/jobs/[jobId]` every second, showing a progress bar. Only valid (non-error) rows are generated. Files are named `{registration_number}.pdf` (sanitized, no UUIDs).
+5. **Step 4 — Generate**: click **Generate All**. A `GenerationJob` row tracks total/completed/failed and the page polls `/api/projects/[id]/jobs/[jobId]` every second, showing a progress bar. Only valid (non-error) rows are generated. Downloads are named after the first two details, e.g. `Asha_RA1.pdf` (sanitized); in the ZIP, repeats become `Asha_RA1_2.pdf`, `_3.pdf`, and so on.
 6. Once complete, the **Generated Certificates** table lists each student with status, a **View** link (opens the PDF), and a **Regenerate** action (re-renders that one certificate from the current template).
 7. Click **Download ZIP** at the top of the project page to stream a ZIP (built with `archiver`) of all generated PDFs, named after the project.
 
 ## 7. QR verification
 
-If a template has QR codes enabled, each generated certificate embeds a QR pointing at `https://<host>/verify/<certificateId>`. That page (and its backing API `GET /api/verify/[certificateId]`) is public (no login) and shows validity plus student name, registration number, event, and date for a genuine certificate, or a "not found" state otherwise.
+If a template has QR codes enabled, each generated certificate embeds a QR pointing at `https://<host>/verify/<certificateId>`. That page (and its backing API `GET /api/verify/[certificateId]`) is public (no login) and shows validity plus the sheet values printed on a genuine certificate (never the sheet's other columns), or a "not found" state otherwise.
 
 ## 8. Asset library
 

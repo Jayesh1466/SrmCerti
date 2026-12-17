@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { defaultColumn } from "@/lib/columns";
+import { certificateSummary, type UsedField } from "@/lib/details";
 
 interface Certificate {
   id: string;
   certificateId: string;
+  details: string | null;
   studentName: string;
   regNumber: string;
   status: string;
@@ -27,26 +31,29 @@ interface UploadResult {
   headers: string[];
   rowCount: number;
   preview: Record<string, string>[];
-  autoDetected: { student_name: string | null; registration_number: string | null };
 }
 
 interface MappingResult {
   totalRows: number;
   validRows: number;
   errorCount: number;
-  duplicateCount: number;
-  missingCount: number;
   errors: { rowIndex: number; reason: string }[];
 }
 
-const CUSTOM_FIELDS = ["date", "event_name", "organization", "college", "department"];
-
-export function GenerationPanel({ templateId }: { templateId: string }) {
+export function GenerationPanel({ templateId, usedFields }: { templateId: string; usedFields: UsedField[] }) {
+  const router = useRouter();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null);
-  const [mapping, setMapping] = useState<Record<string, string>>({});
-  const [mappingResult, setMappingResult] = useState<MappingResult | null>(null);
+  // Only the columns the user picked by hand; everything else is matched by name.
+  const [chosenColumns, setChosenColumns] = useState<Record<string, string>>({});
+  const mapping = Object.fromEntries(
+    usedFields.map((f) => [f.key, chosenColumns[f.key] ?? defaultColumn(f.key, uploadResult?.headers ?? [])])
+  );
+  // A validation only counts for the fields and columns it was run with.
+  const validationKey = JSON.stringify([uploadResult?.datasetId, usedFields, mapping]);
+  const [validation, setValidation] = useState<{ key: string; result: MappingResult } | null>(null);
+  const mappingResult = validation?.key === validationKey ? validation.result : null;
   const [jobId, setJobId] = useState<string | null>(null);
   const [job, setJob] = useState<{ total: number; completed: number; failed: number; status: string } | null>(null);
   const [previewRow, setPreviewRow] = useState(0);
@@ -100,11 +107,9 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
       if (!res.ok) throw new Error((await res.json()).error || "Upload failed");
       const data: UploadResult = await res.json();
       setUploadResult(data);
-      setMapping({
-        student_name: data.autoDetected.student_name || "",
-        registration_number: data.autoDetected.registration_number || "",
-      });
-      setMappingResult(null);
+      setChosenColumns({});
+      setShowPreview(false);
+      router.refresh(); // offers the new sheet's columns in the details editor
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
     } finally {
@@ -122,8 +127,11 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ datasetId: uploadResult.datasetId, mapping }),
       });
-      const data = await res.json();
-      setMappingResult(data);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error(data?.error || "Validation failed");
+      setValidation({ key: validationKey, result: data });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Validation failed");
     } finally {
       setBusy(false);
     }
@@ -148,7 +156,9 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
 
   async function handleRegenerate(certId: string) {
     if (!projectId) return;
-    await fetch(`/api/certificates/${certId}/regenerate`, { method: "POST" });
+    setError(null);
+    const res = await fetch(`/api/certificates/${certId}/regenerate`, { method: "POST" });
+    if (!res.ok) setError((await res.json().catch(() => null))?.error || "Regenerate failed");
     loadProject(projectId);
   }
 
@@ -183,12 +193,23 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
 
       {uploadResult && (
         <Card>
-          <CardHeader><CardTitle>2. Column Mapping</CardTitle></CardHeader>
+          <CardHeader><CardTitle>2. Check Columns</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            <MappingRow label="Student Name" target="student_name" headers={uploadResult.headers} mapping={mapping} setMapping={setMapping} required />
-            <MappingRow label="Registration Number" target="registration_number" headers={uploadResult.headers} mapping={mapping} setMapping={setMapping} />
-            {CUSTOM_FIELDS.map((f) => (
-              <MappingRow key={f} label={f} target={f} headers={uploadResult.headers} mapping={mapping} setMapping={setMapping} />
+            {usedFields.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                No sheet columns are on this certificate yet. Add them under Certificate Details above and save.
+              </p>
+            ) : (
+              <p className="text-sm text-slate-600">Each detail on the certificate is filled from this column of your sheet.</p>
+            )}
+            {usedFields.map((f) => (
+              <MappingRow
+                key={f.key}
+                field={f}
+                headers={uploadResult.headers}
+                value={mapping[f.key]}
+                onChange={(column) => setChosenColumns((prev) => ({ ...prev, [f.key]: column }))}
+              />
             ))}
             <Button size="sm" onClick={handleValidate} disabled={busy}>Validate</Button>
 
@@ -196,7 +217,7 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
               <div className="mt-3 rounded border p-3 text-sm">
                 <p>Total rows: {mappingResult.totalRows}</p>
                 <p>Valid rows: {mappingResult.validRows}</p>
-                <p>Errors: {mappingResult.errorCount} (missing: {mappingResult.missingCount}, duplicates: {mappingResult.duplicateCount})</p>
+                <p>Errors: {mappingResult.errorCount}</p>
                 {mappingResult.errors.length > 0 && (
                   <table className="mt-2 w-full text-xs">
                     <thead><tr className="text-left text-slate-500"><th>Row</th><th>Reason</th></tr></thead>
@@ -224,7 +245,7 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
             </div>
             {showPreview && (
               <iframe
-                key={previewRow}
+                key={`${previewRow}-${validationKey}`}
                 src={`/api/projects/${projectId}/preview?rowIndex=${previewRow}`}
                 className="h-[600px] w-full rounded border border-slate-300"
                 title="Certificate preview"
@@ -265,8 +286,7 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b text-left text-slate-500">
-                  <th className="py-2">Student</th>
-                  <th>Reg Number</th>
+                  <th className="py-2">Details</th>
                   <th>Status</th>
                   <th></th>
                 </tr>
@@ -274,8 +294,7 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
               <tbody>
                 {project.certificates.map((c) => (
                   <tr key={c.id} className="border-b last:border-0">
-                    <td className="py-2">{c.studentName}</td>
-                    <td>{c.regNumber}</td>
+                    <td className="py-2">{certificateSummary(c)}</td>
                     <td>
                       <span className={`rounded px-2 py-0.5 text-xs ${c.status === "generated" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>{c.status}</span>
                     </td>
@@ -295,35 +314,29 @@ export function GenerationPanel({ templateId }: { templateId: string }) {
 }
 
 function MappingRow({
-  label,
-  target,
+  field,
   headers,
-  mapping,
-  setMapping,
-  required,
+  value,
+  onChange,
 }: {
-  label: string;
-  target: string;
+  field: UsedField;
   headers: string[];
-  mapping: Record<string, string>;
-  setMapping: (m: Record<string, string>) => void;
-  required?: boolean;
+  value: string;
+  onChange: (column: string) => void;
 }) {
+  const id = `column-${field.key}`;
   return (
-    <div className="flex items-center gap-3">
-      <label className="w-48 text-sm">
-        {label} {required && <span className="text-red-500">*</span>} → {"{{" + target + "}}"}
+    <div className="flex flex-wrap items-center gap-3">
+      <label htmlFor={id} className="w-48 text-sm">
+        {field.label} {field.required && <span className="text-red-500">*</span>}
       </label>
-      <select
-        className="rounded border border-slate-300 px-2 py-1 text-sm"
-        value={mapping[target] || ""}
-        onChange={(e) => setMapping({ ...mapping, [target]: e.target.value })}
-      >
-        <option value="">-- not mapped --</option>
+      <select id={id} className="rounded border border-slate-300 px-2 py-1 text-sm" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">-- no column --</option>
         {headers.map((h) => (
           <option key={h} value={h}>{h}</option>
         ))}
       </select>
+      {!value && field.key !== "date" && <span className="text-xs text-amber-600">Not found in this sheet. Pick a column{field.required ? "" : " or leave it blank"}.</span>}
     </div>
   );
 }
